@@ -32,7 +32,7 @@ public class UserPrincipal implements UserDetails {
 
     @Override
     public boolean isEnabled() {
-        return user.isEnabled();
+        return true;
     }
 
     @Override public boolean isAccountNonExpired() { return true; }

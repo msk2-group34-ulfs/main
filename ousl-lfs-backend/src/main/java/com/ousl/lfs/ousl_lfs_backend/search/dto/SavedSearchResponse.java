@@ -1,6 +1,7 @@
 package com.ousl.lfs.ousl_lfs_backend.search.dto;
 
 import java.time.Instant;
+import java.time.LocalDate;
 
 public record SavedSearchResponse(
         Long id,
@@ -9,7 +10,7 @@ public record SavedSearchResponse(
         String category,
         String keyword,
         String location,
-        Instant dateFrom,
-        Instant dateTo,
+        LocalDate dateFrom,
+        LocalDate dateTo,
         Instant createdAt
 ) {}

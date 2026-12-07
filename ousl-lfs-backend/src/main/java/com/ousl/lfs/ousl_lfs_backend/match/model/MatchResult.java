@@ -22,11 +22,11 @@ public class MatchResult {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @ManyToOne(optional = false)
+    @ManyToOne(optional = false, fetch = FetchType.LAZY)
     @JoinColumn(name = "lost_report_id")
     private LostItemReport lostReport;
 
-    @ManyToOne(optional = false)
+    @ManyToOne(optional = false, fetch = FetchType.LAZY)
     @JoinColumn(name = "found_report_id")
     private FoundItemReport foundReport;
 
@@ -36,8 +36,12 @@ public class MatchResult {
     @Column(nullable = false)
     private boolean notified = false;
 
+    @Column(length = 16)
+    private String userRating; // HIGH / MEDIUM / LOW
+
+    @Column(nullable = false)
+    private boolean dismissed = false;
+
     @CreationTimestamp
     private Instant createdAt;
-
-
 }

@@ -31,7 +31,7 @@ public class PasswordResetService {
 
     @Transactional
     public void requestReset(ForgotPasswordRequest req) {
-        users.findByEmail(req.email().toLowerCase())
+        users.findByEmail(req.email().trim().toLowerCase())
                 .ifPresent(user -> {
                     PasswordResetToken token = new PasswordResetToken();
                     token.setToken(UUID.randomUUID().toString());
@@ -40,12 +40,12 @@ public class PasswordResetService {
                     tokens.save(token);
                     mail.sendPasswordResetEmail(user.getEmail(), token.getToken());
                 });
-        // Always return success → prevent email enumeration
+        // Always return success -> prevent email enumeration
     }
 
     @Transactional
     public void resetPassword(ResetPasswordRequest req) {
-        PasswordResetToken token = tokens.findByToken(req.token())
+        PasswordResetToken token = tokens.findByToken(req.token().trim())
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.BAD_REQUEST, "Invalid reset link"));
 
@@ -63,6 +63,8 @@ public class PasswordResetService {
 
         var user = token.getUser();
         user.setPasswordHash(encoder.encode(req.newPassword()));
+        user.setFailedLoginAttempts(0);
+        user.setLockedUntil(null);
 
         token.setUsed(true);
         users.save(user);

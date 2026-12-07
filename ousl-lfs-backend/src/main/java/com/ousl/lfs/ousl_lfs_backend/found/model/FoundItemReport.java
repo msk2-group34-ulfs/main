@@ -16,7 +16,8 @@ import java.util.List;
         indexes = {
                 @Index(name = "idx_found_tracking", columnList = "trackingNumber", unique = true),
                 @Index(name = "idx_found_category", columnList = "category"),
-                @Index(name = "idx_found_foundAt", columnList = "foundAt")
+                @Index(name = "idx_found_foundAt", columnList = "foundAt"),
+                @Index(name = "idx_found_status", columnList = "status")
         }
 )
 @Getter
@@ -28,10 +29,10 @@ public class FoundItemReport {
     private Long id;
 
     @Column(nullable = true, unique = true, length = 64)
-    private String trackingNumber; // set after first save (uses id)
+    private String trackingNumber;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 40)
+    @Column(nullable = false, length = 64, columnDefinition = "VARCHAR(64)")
     private ItemCategory category;
 
     @Column(nullable = false, length = 1000)
@@ -46,7 +47,13 @@ public class FoundItemReport {
     @Column(nullable = true, length = 255)
     private String serialNumberOrMarkings;
 
-    // ✅ FR9 fields (NEW)
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private FoundItemStatus status = FoundItemStatus.AVAILABLE;
+
+    @Column(length = 1000)
+    private String adminNote;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = true, length = 20)
     private PossessionStatus possessionStatus; // SELF / OFFICE

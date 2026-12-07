@@ -7,9 +7,11 @@ public record MatchItemSummary(
         Long id,
         String trackingNumber,
         String category,
+        String categoryLabel,
         String description,
         String location,
-        Instant dateTime,                 // ✅ Instant (matches your entities)
-        String serialNumberOrMarkings,
-        List<String> photoPaths
+        Instant dateTime,
+        List<String> photoUrls,
+        String type,   // "FOUND" | "LOST"
+        String status
 ) {}

@@ -3,7 +3,7 @@ package com.ousl.lfs.ousl_lfs_backend.search.dto;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
-import java.time.OffsetDateTime;
+import java.time.LocalDate;
 
 public record SaveLostSearchRequest(
         @NotBlank
@@ -14,6 +14,6 @@ public record SaveLostSearchRequest(
         String keyword,
         String location,
 
-        OffsetDateTime dateFrom,
-        OffsetDateTime dateTo
+        LocalDate dateFrom,
+        LocalDate dateTo
 ) {}

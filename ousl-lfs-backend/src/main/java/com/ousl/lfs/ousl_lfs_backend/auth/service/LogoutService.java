@@ -13,7 +13,13 @@ public class LogoutService {
     private final RevokedTokenRepository revoked;
 
     public void logout(String rawToken) {
+        if (!jwt.isValid(rawToken)) {
+            return;
+        }
         String jti = jwt.extractJti(rawToken);
+        if (jti == null || revoked.existsById(jti)) {
+            return;
+        }
 
         RevokedToken rt = new RevokedToken();
         rt.setJti(jti);

@@ -1,70 +1,69 @@
-import { Search } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { Search, Package, MapPin, Calendar } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import heroImage from '../../assets/images/ousl-building.jpg';  
+import api, { fileUrl } from '../../services/api';
+import { CATEGORY_LABELS, formatDate } from '../../constants';
+import heroImage from '../../assets/images/ousl-building.jpg';
 
-/**
- * Home Page Component
- * Landing page of the OUSL Lost & Found System */
 const Home = () => {
   const [searchQuery, setSearchQuery] = useState('');
+  const [recentItems, setRecentItems] = useState([]);
+  const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
 
-  // Mock data for recently found items
-  // TODO: Replace with actual API call to backend
-  const recentlyFoundItems = [
-    { id: 1, name: 'Laptop', location: 'Found in the library', image: '💻' },
-    { id: 2, name: 'Umbrella (Black)', location: 'Found in the main hall', image: '☂️' },
-    { id: 3, name: 'Smartphone', location: 'Found in the ECL LAB', image: '📱' },
-    { id: 4, name: 'Wallet', location: 'Found near the cafeteria', image: '👛' },
-  ];
+  useEffect(() => {
+    let active = true;
+    api
+      .get('/found-items/recent', { params: { limit: 8 } })
+      .then((res) => {
+        if (active) setRecentItems(Array.isArray(res.data) ? res.data : []);
+      })
+      .catch(() => {
+        if (active) setRecentItems([]);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
-  /**
-   * Handle search form submission
-   * Redirects to search results page with query parameter
-   */
   const handleSearch = (e) => {
     e.preventDefault();
-    if (searchQuery.trim()) {
-      navigate(`/search?q=${encodeURIComponent(searchQuery)}`);
-    }
+    const q = searchQuery.trim();
+    navigate(q ? `/search?q=${encodeURIComponent(q)}` : '/search');
   };
 
   return (
     <div className="min-h-screen bg-gray-50">
-      
-      {/* Hero Section with Background Image */}
-      <div 
-        className="relative bg-cover bg-center h-[600px] flex items-center justify-center"
+      {/* Hero Section */}
+      <div
+        className="relative bg-cover bg-center h-[520px] flex items-center justify-center"
         style={{
           backgroundImage: `url(${heroImage})`,
           backgroundBlendMode: 'overlay',
-          backgroundColor: 'rgba(0, 0, 0, 0.4)' // Dark overlay for text readability
+          backgroundColor: 'rgba(15, 23, 42, 0.55)',
         }}
       >
-        {/* Hero Content */}
-        <div className="text-center text-white z-10 px-4">
-          <h1 className="text-5xl font-bold mb-4">Welcome to OUSL Lost & Found</h1>
-          <p className="text-lg mb-6">
-            Your trusted platform for reuniting lost items with their owners within the Open
-            <br />
-            University of Sri Lanka community.
+        <div className="text-center text-white z-10 px-4 max-w-3xl">
+          <h1 className="text-4xl sm:text-5xl font-bold mb-4">Welcome to OUSL Lost &amp; Found</h1>
+          <p className="text-base sm:text-lg mb-8 text-gray-100">
+            Your trusted platform for reuniting lost items with their owners within the Open University of Sri Lanka community.
           </p>
-          
-          {/* Search Bar */}
+
           <form onSubmit={handleSearch} className="max-w-xl mx-auto">
             <div className="relative">
               <input
                 type="text"
-                placeholder="Search for lost items (e.g., wallet, textbook...)"
-                className="w-full px-4 py-3 rounded-lg text-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                placeholder="Search found items (e.g., laptop, umbrella, wallet...)"
+                className="w-full px-4 py-3.5 pr-14 rounded-lg text-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-lg"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
               />
-              {/* Search Button */}
-              <button 
+              <button
                 type="submit"
-                className="absolute right-2 top-2 bg-blue-500 text-white p-2 rounded-lg hover:bg-blue-600 transition"
+                className="absolute right-2 top-1.5 bg-secondary text-white p-2.5 rounded-lg hover:bg-blue-700 transition"
                 aria-label="Search"
               >
                 <Search className="w-5 h-5" />
@@ -74,101 +73,147 @@ const Home = () => {
         </div>
       </div>
 
-      {/* Recently Found Items Section */}
+      {/* Recently Found Items */}
       <div className="container mx-auto px-4 py-12">
-        <h2 className="text-3xl font-bold mb-8">Recently Found Items</h2>
-        
-        {/* Items Grid - Responsive: 1 column mobile, 2 tablet, 4 desktop */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-          {recentlyFoundItems.map((item) => (
-            <div 
-              key={item.id}
-              className="bg-white rounded-lg shadow-md p-6 hover:shadow-lg transition cursor-pointer transform hover:scale-105"
-              onClick={() => navigate(`/item/${item.id}`)}
-            >
-              {/* Item Icon/Image */}
-              <div className="text-6xl text-center mb-4">{item.image}</div>
-              
-              {/* Item Details */}
-              <h3 className="text-xl font-bold mb-2">{item.name}</h3>
-              <p className="text-gray-600 text-sm">{item.location}</p>
-            </div>
-          ))}
+        <div className="flex items-center justify-between mb-8">
+          <h2 className="text-2xl sm:text-3xl font-bold text-gray-900">Recently Found Items</h2>
+          <button
+            onClick={() => navigate('/search')}
+            className="text-primary font-semibold hover:underline"
+          >
+            View All &rarr;
+          </button>
         </div>
+
+        {loading ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+            {[1, 2, 3, 4].map((n) => (
+              <div key={n} className="bg-white rounded-lg shadow p-4 animate-pulse h-64" />
+            ))}
+          </div>
+        ) : recentItems.length === 0 ? (
+          <div className="bg-white rounded-xl shadow-sm p-10 text-center text-gray-600">
+            <Package className="w-12 h-12 text-gray-400 mx-auto mb-3" />
+            <p className="text-lg font-medium mb-2">No found items reported yet</p>
+            <p className="text-sm mb-4">Found something on campus? Help a fellow student or staff member by reporting it.</p>
+            <button
+              onClick={() => navigate('/report-found')}
+              className="bg-primary text-white px-5 py-2.5 rounded-lg font-semibold hover:bg-blue-900 transition"
+            >
+              Report a Found Item
+            </button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+            {recentItems.map((item) => {
+              const img = item.photoUrls?.[0] ? fileUrl(item.photoUrls[0]) : null;
+              return (
+                <div
+                  key={item.id}
+                  onClick={() => navigate(`/found-items/${item.id}`)}
+                  className="bg-white rounded-xl shadow-sm hover:shadow-md transition cursor-pointer overflow-hidden border border-gray-100 flex flex-col"
+                >
+                  <div className="h-44 bg-gray-100 flex items-center justify-center overflow-hidden">
+                    {img ? (
+                      <img src={img} alt={item.description} className="w-full h-full object-cover" />
+                    ) : (
+                      <Package className="w-12 h-12 text-gray-400" />
+                    )}
+                  </div>
+                  <div className="p-4 flex-1 flex flex-col">
+                    <span className="text-xs font-semibold text-primary uppercase tracking-wide mb-1">
+                      {CATEGORY_LABELS[item.category] || item.category}
+                    </span>
+                    <p className="text-gray-800 font-medium line-clamp-2 mb-3 text-sm">
+                      {item.description}
+                    </p>
+                    <div className="mt-auto space-y-1 text-xs text-gray-500">
+                      <div className="flex items-center gap-1.5">
+                        <MapPin className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">{item.foundLocation}</span>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <Calendar className="w-3.5 h-3.5 shrink-0" />
+                        <span>Found {formatDate(item.foundAt)}</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
 
-      {/* Three Step Process Section */}
+      {/* Three-Step Process */}
       <div className="bg-white py-12">
         <div className="container mx-auto px-4">
-          {/* Section Description */}
-          <p className="text-center text-gray-700 mb-8">
-            A simple three-step process to help you find your lost items or report
-            <br />
-            something you've found.
+          <p className="text-center text-gray-700 mb-8 max-w-xl mx-auto">
+            A simple three-step process to help you find your lost items or report something you&apos;ve found.
           </p>
 
-          {/* Process Steps Grid */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            
-            {/* Step 1: Search for Items */}
-            <div className="bg-primary text-white rounded-lg p-8 text-center">
-              <div className="bg-blue-500 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4">
-                <Search className="w-8 h-8" />
+            <div className="bg-primary text-white rounded-xl p-8 text-center">
+              <div className="bg-blue-500 w-14 h-14 rounded-full flex items-center justify-center mx-auto mb-4">
+                <Search className="w-7 h-7" />
               </div>
-              <h3 className="text-2xl font-bold mb-4">Search for Items</h3>
-              <p className="text-sm">
-                Browse our listings or use the search bar to find your lost belongings quickly and easily.
+              <h3 className="text-xl font-bold mb-3">1. Search for Items</h3>
+              <p className="text-sm text-blue-100">
+                Browse our listings or use advanced filters to find your lost belongings quickly.
               </p>
             </div>
 
-            {/* Step 2: Report Lost Items */}
-            <div className="bg-primary text-white rounded-lg p-8 text-center">
-              <div className="bg-blue-500 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4">
-                <span className="text-3xl">📝</span>
+            <div className="bg-primary text-white rounded-xl p-8 text-center">
+              <div className="bg-blue-500 w-14 h-14 rounded-full flex items-center justify-center mx-auto mb-4 text-2xl font-bold">
+                2
               </div>
-              <h3 className="text-2xl font-bold mb-4">Report Lost Items</h3>
-              <p className="text-sm">
-                Can't find your item? Submit a detailed report so others can help you look for it.
+              <h3 className="text-xl font-bold mb-3">2. Report Lost or Found</h3>
+              <p className="text-sm text-blue-100">
+                Submit a detailed report with photos and receive automatic match notifications.
               </p>
             </div>
 
-            {/* Step 3: Claim Your Item */}
-            <div className="bg-primary text-white rounded-lg p-8 text-center">
-              <div className="bg-blue-500 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4">
-                <span className="text-3xl">🛡️</span>
+            <div className="bg-primary text-white rounded-xl p-8 text-center">
+              <div className="bg-blue-500 w-14 h-14 rounded-full flex items-center justify-center mx-auto mb-4 text-2xl font-bold">
+                3
               </div>
-              <h3 className="text-2xl font-bold mb-4">Claim Your Item</h3>
-              <p className="text-sm">
-                Once you find your item, follow the secure process to verify ownership and claim it back.
+              <h3 className="text-xl font-bold mb-3">3. Verify &amp; Claim</h3>
+              <p className="text-sm text-blue-100">
+                Prove ownership securely, get admin approval, and schedule a convenient pickup time.
               </p>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Call to Action Section */}
-      <div className="bg-primary text-white py-16">
+      {/* CTA Section */}
+      <div className="bg-primary text-white py-14">
         <div className="container mx-auto px-4 text-center">
-          <h2 className="text-3xl font-bold mb-4">
+          <h2 className="text-3xl font-bold mb-3">
             Ready to Find Your Lost Item or Report a Find?
           </h2>
-          <p className="mb-8">
+          <p className="mb-8 text-blue-100">
             Join the OUSL community in keeping our campus a place where lost items find their way home.
           </p>
-          
-          {/* CTA Buttons */}
+
           <div className="flex gap-4 justify-center flex-wrap">
-            <button 
+            <button
               onClick={() => navigate('/search')}
-              className="bg-blue-500 text-white px-8 py-3 rounded-lg font-semibold hover:bg-blue-600 transition"
+              className="bg-secondary text-white px-7 py-3 rounded-lg font-semibold hover:bg-blue-700 transition"
             >
               Start Searching
             </button>
-            <button 
-              onClick={() => navigate('/submit-found')}
-              className="bg-white text-primary px-8 py-3 rounded-lg font-semibold hover:bg-gray-100 transition"
+            <button
+              onClick={() => navigate('/report-found')}
+              className="bg-white text-primary px-7 py-3 rounded-lg font-semibold hover:bg-gray-100 transition"
             >
-              Report an Item
+              Report Found Item
+            </button>
+            <button
+              onClick={() => navigate('/report-lost')}
+              className="border border-white text-white px-7 py-3 rounded-lg font-semibold hover:bg-white/10 transition"
+            >
+              Report Lost Item
             </button>
           </div>
         </div>

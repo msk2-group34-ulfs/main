@@ -1,11 +1,11 @@
 package com.ousl.lfs.ousl_lfs_backend.lost.service;
 
 import com.ousl.lfs.ousl_lfs_backend.auth.service.MailService;
-import com.ousl.lfs.ousl_lfs_backend.lost.dto.LostItemCreateResponse;
+import com.ousl.lfs.ousl_lfs_backend.common.dto.PageResponse;
+import com.ousl.lfs.ousl_lfs_backend.found.service.FoundItemStorageService;
 import com.ousl.lfs.ousl_lfs_backend.lost.dto.LostItemDashboardItemResponse;
+import com.ousl.lfs.ousl_lfs_backend.lost.dto.LostItemDetailResponse;
 import com.ousl.lfs.ousl_lfs_backend.lost.dto.LostItemListItemResponse;
-import com.ousl.lfs.ousl_lfs_backend.lost.dto.LostItemPageResponse;
-import com.ousl.lfs.ousl_lfs_backend.lost.dto.LostItemUpdateResponse;
 import com.ousl.lfs.ousl_lfs_backend.lost.model.ItemCategory;
 import com.ousl.lfs.ousl_lfs_backend.lost.model.LostItemAuditLog;
 import com.ousl.lfs.ousl_lfs_backend.lost.model.LostItemPhoto;
@@ -15,23 +15,21 @@ import com.ousl.lfs.ousl_lfs_backend.lost.repo.LostItemAuditLogRepository;
 import com.ousl.lfs.ousl_lfs_backend.lost.repo.LostItemPhotoRepository;
 import com.ousl.lfs.ousl_lfs_backend.lost.repo.LostItemReportRepository;
 import com.ousl.lfs.ousl_lfs_backend.lost.repo.LostItemSpecs;
+import com.ousl.lfs.ousl_lfs_backend.match.repo.MatchResultRepository;
 import com.ousl.lfs.ousl_lfs_backend.match.service.MatchService;
 import com.ousl.lfs.ousl_lfs_backend.user.model.User;
 import com.ousl.lfs.ousl_lfs_backend.user.repo.UserRepository;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.data.domain.*;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
 
-import java.io.InputStream;
-import java.nio.file.*;
-import java.time.Duration;
-import java.time.Instant;
-import java.time.OffsetDateTime;
-import java.time.ZoneId;
+import java.time.*;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 
@@ -39,28 +37,30 @@ import java.util.*;
 @RequiredArgsConstructor
 public class LostItemService {
 
+    private static final List<LostReportStatus> PUBLIC_LOST_STATUSES =
+            List.of(LostReportStatus.ACTIVE, LostReportStatus.POTENTIAL_MATCH);
+
     private final LostItemReportRepository reportRepo;
     private final LostItemPhotoRepository photoRepo;
     private final UserRepository userRepo;
     private final MailService mailService;
     private final LostItemAuditLogRepository auditRepo;
-    private final LostItemReportRepository lostItemReportRepository;
-
-    // ✅ FR11 service (already injected correctly)
     private final MatchService matchService;
+    private final MatchResultRepository matchRepo;
+    private final FoundItemStorageService storageService;
 
-    @Value("${ulfs.lost.uploadDir:uploads/lost-items}")
-    private String uploadDir;
-
-    // =====================================================
-    // FR5 — CREATE LOST ITEM (FR11 TRIGGER ADDED)
-    // =====================================================
-    public LostItemCreateResponse createReport(
+    @Transactional
+    public LostItemDetailResponse createReport(
             String userEmail,
             String categoryRaw,
             String description,
             String lostLocation,
-            String lostAtIso,
+            String lostDateStr,
+            String lostTimeStr,
+            String serialNumberOrMarkings,
+            String distinguishingFeatures,
+            Double estimatedValue,
+            Double rewardAmount,
             List<MultipartFile> photos
     ) {
         ItemCategory category = ItemCategory.from(categoryRaw);
@@ -71,120 +71,86 @@ public class LostItemService {
         if (lostLocation == null || lostLocation.isBlank()) {
             throw new IllegalArgumentException("Lost location is required");
         }
-        if (lostAtIso == null || lostAtIso.isBlank()) {
-            throw new IllegalArgumentException("Lost date/time is required");
+        if (lostDateStr == null || lostDateStr.isBlank()) {
+            throw new IllegalArgumentException("Lost date is required");
+        }
+        if (estimatedValue != null && estimatedValue < 0) {
+            throw new IllegalArgumentException("Estimated value cannot be negative");
+        }
+        if (rewardAmount != null && rewardAmount < 0) {
+            throw new IllegalArgumentException("Reward amount cannot be negative");
         }
 
-        Instant lostAt = OffsetDateTime.parse(lostAtIso).toInstant();
-
-        List<MultipartFile> safePhotos = (photos == null) ? List.of() : photos;
-        if (safePhotos.size() > 3) {
-            throw new IllegalArgumentException("You can upload up to 3 photos only");
-        }
-
-        for (MultipartFile f : safePhotos) {
-            if (f == null || f.isEmpty()) continue;
-            if (f.getSize() > 5L * 1024 * 1024) {
-                throw new IllegalArgumentException("Each photo must be <= 5MB");
-            }
-        }
+        Instant lostDateTime = parseDateTime(lostDateStr, lostTimeStr);
 
         User user = userRepo.findByEmail(userEmail)
-                .orElseThrow(() -> new IllegalStateException("Authenticated user not found"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authenticated user not found"));
 
         LostItemReport report = new LostItemReport();
         report.setCategory(category);
         report.setDescription(description.trim());
         report.setLostLocation(lostLocation.trim());
-        report.setLostAt(lostAt);
+        report.setLostDate(lostDateTime);
+        report.setLostTime(lostDateTime);
         report.setUser(user);
         report.setStatus(LostReportStatus.ACTIVE);
+        report.setSerialNumberOrMarkings(trimOrNull(serialNumberOrMarkings));
+        report.setDistinguishingFeatures(trimOrNull(distinguishingFeatures));
+        report.setEstimatedValue(estimatedValue);
+        report.setRewardAmount(rewardAmount);
+        report.setTrackingNumber("TMP-" + UUID.randomUUID());
 
-        report.setTrackingNumber(UUID.randomUUID().toString());
         report = reportRepo.save(report);
 
         String tracking = "LST-" +
                 DateTimeFormatter.ofPattern("yyyyMMdd").format(OffsetDateTime.now()) +
                 "-" + String.format("%06d", report.getId());
-
         report.setTrackingNumber(tracking);
         report = reportRepo.save(report);
 
-        // =========================
-        // ✅ FR11 AUTO MATCH TRIGGER
-        // =========================
+        List<String> savedUrls = storageService.saveLostPhotos(tracking, photos);
+        List<LostItemPhoto> photoEntities = new ArrayList<>();
+        List<MultipartFile> nonEmptyPhotos = photos == null ? List.of()
+                : photos.stream().filter(f -> f != null && !f.isEmpty()).toList();
+        for (int i = 0; i < savedUrls.size(); i++) {
+            LostItemPhoto p = new LostItemPhoto();
+            p.setReport(report);
+            p.setFilePath(savedUrls.get(i));
+            String orig = i < nonEmptyPhotos.size() && nonEmptyPhotos.get(i).getOriginalFilename() != null
+                    ? nonEmptyPhotos.get(i).getOriginalFilename() : "photo";
+            p.setOriginalName(orig);
+            photoRepo.save(p);
+            photoEntities.add(p);
+        }
+        report.setPhotos(photoEntities);
+
         matchService.matchForLostItem(report);
 
-        List<String> savedPaths = new ArrayList<>();
-        if (!safePhotos.isEmpty()) {
-            Path base = Paths.get(uploadDir).toAbsolutePath().normalize();
-            try {
-                Files.createDirectories(base.resolve(tracking));
-            } catch (Exception e) {
-                throw new IllegalStateException("Failed to create upload directory", e);
-            }
-
-            for (MultipartFile f : safePhotos) {
-                if (f == null || f.isEmpty()) continue;
-
-                String ext = guessExt(f.getOriginalFilename(), f.getContentType());
-                String fileName = UUID.randomUUID() + ext;
-                Path target = base.resolve(tracking).resolve(fileName).normalize();
-
-                try (InputStream in = f.getInputStream()) {
-                    Files.copy(in, target, StandardCopyOption.REPLACE_EXISTING);
-                } catch (Exception e) {
-                    throw new IllegalStateException("Failed to save photo", e);
-                }
-
-                LostItemPhoto p = new LostItemPhoto();
-                p.setReport(report);
-                p.setOriginalName(Optional.ofNullable(f.getOriginalFilename()).orElse("photo"));
-                p.setFilePath(target.toString());
-                photoRepo.save(p);
-
-                savedPaths.add(target.toString());
-            }
-        }
-
-        try {
-            mailService.sendLostReportConfirmation(
-                    user.getEmail(),
-                    tracking,
-                    category.name(),
-                    report.getDescription(),
-                    report.getLostLocation(),
-                    report.getLostAt().toString()
-            );
-        } catch (Exception ignored) {}
-
-        return new LostItemCreateResponse(
-                report.getId(),
-                report.getTrackingNumber(),
-                report.getCategory().name(),
+        mailService.sendLostReportConfirmation(
+                user.getEmail(),
+                tracking,
+                category.label(),
                 report.getDescription(),
                 report.getLostLocation(),
-                report.getLostAt().toString(),
-                savedPaths
+                report.getLostDate().toString()
         );
+
+        return toDetail(report, userEmail, false);
     }
 
-    private String guessExt(String originalName, String contentType) {
-        if (originalName == null) return "";
-        String lower = originalName.toLowerCase();
-        if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return ".jpg";
-        if (lower.endsWith(".png")) return ".png";
-        if (lower.endsWith(".webp")) return ".webp";
-        return "";
+    @Transactional(readOnly = true)
+    public LostItemDetailResponse getDetail(Long id, String viewerEmail, boolean isAdmin) {
+        LostItemReport report = reportRepo.findWithUserById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Lost report not found"));
+        return toDetail(report, viewerEmail, isAdmin);
     }
 
-    // =====================================================
-    // FR6 — UPDATE LOST ITEM (FR11 TRIGGER ADDED)
-    // =====================================================
     @Transactional
-    public LostItemUpdateResponse updateLostItemDetails(
+    public LostItemDetailResponse updateLostItemDetails(
             Long reportId,
             String userEmail,
+            String description,
+            String lostLocation,
             String serialNumberOrMarkings,
             String distinguishingFeatures,
             Double estimatedValue,
@@ -192,116 +158,120 @@ public class LostItemService {
             List<MultipartFile> newPhotos
     ) {
         LostItemReport report = reportRepo.findWithUserById(reportId)
-                .orElseThrow(() -> new IllegalArgumentException("Lost report not found"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Lost report not found"));
 
         if (!report.getUser().getEmail().equalsIgnoreCase(userEmail)) {
             throw new SecurityException("You are not allowed to edit this report");
         }
 
-        if (Duration.between(report.getCreatedAt(), Instant.now()).toHours() > 24) {
-            throw new IllegalStateException("Edit window has passed (24 hours)");
+        if (!isEditable(report)) {
+            throw new IllegalStateException("Edit window has passed (24 hours) or report is no longer active");
         }
 
-        if (serialNumberOrMarkings != null) report.setSerialNumberOrMarkings(serialNumberOrMarkings);
-        if (distinguishingFeatures != null) report.setDistinguishingFeatures(distinguishingFeatures);
-        if (estimatedValue != null) report.setEstimatedValue(estimatedValue);
-        if (rewardAmount != null) report.setRewardAmount(rewardAmount);
+        if (description != null && !description.isBlank()) {
+            if (description.trim().length() < 20) {
+                throw new IllegalArgumentException("Description must be at least 20 characters");
+            }
+            report.setDescription(description.trim());
+        }
+        if (lostLocation != null && !lostLocation.isBlank()) {
+            report.setLostLocation(lostLocation.trim());
+        }
+        if (serialNumberOrMarkings != null) report.setSerialNumberOrMarkings(trimOrNull(serialNumberOrMarkings));
+        if (distinguishingFeatures != null) report.setDistinguishingFeatures(trimOrNull(distinguishingFeatures));
+        if (estimatedValue != null) {
+            if (estimatedValue < 0) throw new IllegalArgumentException("Estimated value cannot be negative");
+            report.setEstimatedValue(estimatedValue);
+        }
+        if (rewardAmount != null) {
+            if (rewardAmount < 0) throw new IllegalArgumentException("Reward amount cannot be negative");
+            report.setRewardAmount(rewardAmount);
+        }
+
+        List<MultipartFile> nonEmptyPhotos = newPhotos == null ? List.of()
+                : newPhotos.stream().filter(f -> f != null && !f.isEmpty()).toList();
+        if (!nonEmptyPhotos.isEmpty()) {
+            int existingCount = report.getPhotos() == null ? 0 : report.getPhotos().size();
+            if (existingCount + nonEmptyPhotos.size() > 3) {
+                throw new IllegalArgumentException("Maximum 3 photos allowed in total (currently " + existingCount + ")");
+            }
+            List<String> addedUrls = storageService.saveLostPhotos(report.getTrackingNumber(), nonEmptyPhotos);
+            if (report.getPhotos() == null) {
+                report.setPhotos(new ArrayList<>());
+            }
+            for (int i = 0; i < addedUrls.size(); i++) {
+                LostItemPhoto p = new LostItemPhoto();
+                p.setReport(report);
+                p.setFilePath(addedUrls.get(i));
+                p.setOriginalName(Optional.ofNullable(nonEmptyPhotos.get(i).getOriginalFilename()).orElse("photo"));
+                photoRepo.save(p);
+                report.getPhotos().add(p);
+            }
+        }
 
         reportRepo.save(report);
 
-        // =========================
-        // ✅ FR11 AUTO MATCH TRIGGER
-        // =========================
         matchService.matchForLostItem(report);
 
         LostItemAuditLog log = new LostItemAuditLog();
         log.setReport(report);
         log.setAction("UPDATE_DETAILS");
         log.setUserEmail(userEmail);
+        log.setDetails("Updated details / added " + nonEmptyPhotos.size() + " photos");
         auditRepo.save(log);
 
-        return new LostItemUpdateResponse(
-                report.getId(),
-                report.getTrackingNumber(),
-                report.getSerialNumberOrMarkings(),
-                report.getDistinguishingFeatures(),
-                report.getEstimatedValue(),
-                report.getRewardAmount(),
-                List.of(),
-                "Lost item details updated successfully."
-        );
+        return toDetail(report, userEmail, false);
     }
 
-    // ===========================
-    // FR10 — SEARCH
-    // ===========================
     @Transactional(readOnly = true)
-    public Page<LostItemListItemResponse> searchLostItems(
-            ItemCategory category,
+    public PageResponse<LostItemListItemResponse> searchLostItems(
+            List<ItemCategory> categories,
             String q,
-            OffsetDateTime from,
-            OffsetDateTime to,
+            String location,
+            LocalDate from,
+            LocalDate to,
             Pageable pageable
     ) {
         Specification<LostItemReport> spec = Specification.allOf(
-                LostItemSpecs.categoryIs(category),
+                LostItemSpecs.statusIn(PUBLIC_LOST_STATUSES),
+                LostItemSpecs.categoriesIn(categories),
                 LostItemSpecs.keywordLike(q),
+                LostItemSpecs.locationLike(location),
                 LostItemSpecs.lostAtFrom(from),
                 LostItemSpecs.lostAtTo(to)
         );
 
-        return lostItemReportRepository.findAll(spec, pageable)
-                .map(r -> new LostItemListItemResponse(
-                        r.getId(),
-                        r.getTrackingNumber(),
-                        r.getCategory(),
-                        r.getDescription(),
-                        r.getLostLocation(),
-                        r.getLostAt(),
-                        extractPhotoPaths(r)
-                ));
+        Page<LostItemListItemResponse> page = reportRepo.findAll(spec, pageable)
+                .map(this::toListItem);
+        return PageResponse.from(page);
     }
 
-    private List<String> extractPhotoPaths(LostItemReport r) {
-        if (r.getPhotos() == null) return List.of();
-        return r.getPhotos().stream().map(LostItemPhoto::getFilePath).toList();
-    }
-
-    // ===========================
-    // FR7 — DASHBOARD + CANCEL
-    // ===========================
     @Transactional(readOnly = true)
-    public LostItemPageResponse<LostItemDashboardItemResponse> myReports(String email, Pageable pageable) {
-        Page<LostItemReport> page = reportRepo.findByUser_Email(email, pageable);
-
-        List<LostItemDashboardItemResponse> content = page.getContent().stream()
+    public PageResponse<LostItemDashboardItemResponse> myReports(String email, Pageable pageable) {
+        Page<LostItemDashboardItemResponse> page = reportRepo
+                .findByUser_EmailOrderByCreatedAtDesc(email, pageable)
                 .map(r -> new LostItemDashboardItemResponse(
                         r.getId(),
                         r.getTrackingNumber(),
                         r.getCategory(),
+                        r.getCategory().label(),
                         r.getDescription(),
                         r.getLostLocation(),
-                        r.getLostAt(),
+                        r.getLostDate(),
                         r.getStatus(),
                         r.getCreatedAt(),
-                        extractPhotoPaths(r)
-                ))
-                .toList();
-
-        return new LostItemPageResponse<>(
-                content,
-                page.getNumber(),
-                page.getSize(),
-                page.getTotalElements(),
-                page.getTotalPages(),
-                page.isLast()
-        );
+                        extractPhotoPaths(r),
+                        matchRepo.countByLostReport_IdAndDismissedFalse(r.getId()),
+                        daysSince(r.getCreatedAt()),
+                        isEditable(r)
+                ));
+        return PageResponse.from(page);
     }
 
     @Transactional
     public void cancelMyReport(String email, Long reportId) {
         LostItemReport report = reportRepo.findWithUserById(reportId)
-                .orElseThrow(() -> new IllegalArgumentException("Lost report not found"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Lost report not found"));
 
         if (!report.getUser().getEmail().equalsIgnoreCase(email)) {
             throw new SecurityException("You are not allowed to cancel this report");
@@ -309,5 +279,96 @@ public class LostItemService {
 
         report.setStatus(LostReportStatus.ARCHIVED);
         reportRepo.save(report);
+
+        LostItemAuditLog log = new LostItemAuditLog();
+        log.setReport(report);
+        log.setAction("CANCEL");
+        log.setUserEmail(email);
+        log.setDetails("User archived lost item report");
+        auditRepo.save(log);
+    }
+
+    public LostItemListItemResponse toListItem(LostItemReport r) {
+        return new LostItemListItemResponse(
+                r.getId(),
+                r.getTrackingNumber(),
+                r.getCategory(),
+                r.getCategory().label(),
+                r.getDescription(),
+                r.getLostLocation(),
+                r.getLostDate(),
+                r.getStatus(),
+                r.getCreatedAt(),
+                extractPhotoPaths(r)
+        );
+    }
+
+    private LostItemDetailResponse toDetail(LostItemReport r, String viewerEmail, boolean isAdmin) {
+        boolean isOwner = viewerEmail != null && r.getUser() != null
+                && r.getUser().getEmail().equalsIgnoreCase(viewerEmail);
+        boolean privileged = isOwner || isAdmin;
+        return new LostItemDetailResponse(
+                r.getId(),
+                r.getTrackingNumber(),
+                r.getCategory(),
+                r.getCategory().label(),
+                r.getDescription(),
+                r.getLostLocation(),
+                r.getLostDate(),
+                r.getStatus(),
+                r.getCreatedAt(),
+                privileged ? r.getSerialNumberOrMarkings() : null,
+                privileged ? r.getDistinguishingFeatures() : null,
+                privileged ? r.getEstimatedValue() : null,
+                r.getRewardAmount(),
+                extractPhotoPaths(r),
+                matchRepo.countByLostReport_IdAndDismissedFalse(r.getId()),
+                daysSince(r.getCreatedAt()),
+                isOwner && isEditable(r),
+                isOwner,
+                r.getUser() == null ? "Community Member" : r.getUser().getFullName()
+        );
+    }
+
+    private List<String> extractPhotoPaths(LostItemReport r) {
+        if (r.getPhotos() == null) return List.of();
+        return r.getPhotos().stream().map(LostItemPhoto::getFilePath).toList();
+    }
+
+    private long daysSince(Instant createdAt) {
+        if (createdAt == null) return 0;
+        return Math.max(0, Duration.between(createdAt, Instant.now()).toDays());
+    }
+
+    private boolean isEditable(LostItemReport r) {
+        if (r.getStatus() == LostReportStatus.ARCHIVED || r.getStatus() == LostReportStatus.CLAIMED) {
+            return false;
+        }
+        Instant created = r.getCreatedAt() == null ? Instant.now() : r.getCreatedAt();
+        return Duration.between(created, Instant.now()).toHours() <= 24;
+    }
+
+    private Instant parseDateTime(String dateStr, String timeStr) {
+        try {
+            String trimmed = dateStr.trim();
+            if (trimmed.contains("T")) {
+                try {
+                    return OffsetDateTime.parse(trimmed).toInstant();
+                } catch (Exception ignored) {
+                    return LocalDateTime.parse(trimmed).atZone(ZoneId.systemDefault()).toInstant();
+                }
+            }
+            LocalDate date = LocalDate.parse(trimmed);
+            LocalTime time = (timeStr == null || timeStr.isBlank())
+                    ? LocalTime.MIDNIGHT
+                    : LocalTime.parse(timeStr.trim());
+            return LocalDateTime.of(date, time).atZone(ZoneId.systemDefault()).toInstant();
+        } catch (Exception e) {
+            throw new IllegalArgumentException("Invalid date or time format. Expected yyyy-MM-dd and HH:mm");
+        }
+    }
+
+    private String trimOrNull(String v) {
+        return (v == null || v.isBlank()) ? null : v.trim();
     }
 }

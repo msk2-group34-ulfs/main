@@ -1,0 +1,12 @@
+@import "tailwindcss";
+
+:root {
+  --ousl-navy: #0b3b6e;
+  --ousl-navy-hover: #082b52;
+  --ousl-gold: #d4af37;
+}
+
+body {
+  background-color: #f8fafc;
+  color: #0f172a;
+}

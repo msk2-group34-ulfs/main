@@ -1,6 +1,6 @@
 package com.ousl.lfs.ousl_lfs_backend.lost.controller;
 
-import com.ousl.lfs.ousl_lfs_backend.lost.dto.LostItemUpdateResponse;
+import com.ousl.lfs.ousl_lfs_backend.lost.dto.LostItemDetailResponse;
 import com.ousl.lfs.ousl_lfs_backend.lost.service.LostItemService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
@@ -19,8 +19,10 @@ public class LostItemDetailsController {
     private final LostItemService lostItemService;
 
     @PatchMapping(value = "/{id}/details", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public ResponseEntity<LostItemUpdateResponse> updateDetails(
+    public ResponseEntity<LostItemDetailResponse> updateDetails(
             @PathVariable("id") Long id,
+            @RequestParam(value = "description", required = false) String description,
+            @RequestParam(value = "lostLocation", required = false) String lostLocation,
             @RequestParam(value = "serialNumberOrMarkings", required = false) String serialNumberOrMarkings,
             @RequestParam(value = "distinguishingFeatures", required = false) String distinguishingFeatures,
             @RequestParam(value = "estimatedValue", required = false) Double estimatedValue,
@@ -28,10 +30,9 @@ public class LostItemDetailsController {
             @RequestPart(value = "photos", required = false) List<MultipartFile> photos,
             Authentication auth
     ) {
-        String email = auth.getName();
-
-        LostItemUpdateResponse res = lostItemService.updateLostItemDetails(
-                id, email,
+        LostItemDetailResponse res = lostItemService.updateLostItemDetails(
+                id, auth.getName(),
+                description, lostLocation,
                 serialNumberOrMarkings, distinguishingFeatures,
                 estimatedValue, rewardAmount,
                 photos

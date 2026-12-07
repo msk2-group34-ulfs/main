@@ -10,7 +10,6 @@ import java.time.Instant;
 @Entity
 @Table(name="users", uniqueConstraints = {
         @UniqueConstraint(name="uk_users_email", columnNames="email"),
-        @UniqueConstraint(name="uk_users_university_id", columnNames="universityId")
 })
 @Getter @Setter
 public class User {
@@ -20,13 +19,33 @@ public class User {
 
     @Column(nullable=false) private String fullName;
     @Column(nullable=false) private String email;
-    @Column(nullable=false) private String universityId;
+    @Column(length = 64) private String universityId;
     @Column(nullable=false) private String passwordHash;
     @Column(nullable=false) private String role;
     @Column(nullable=false) private boolean enabled = false;
 
+    @Column(length = 40)
+    private String phone;
+
     @Column(nullable = false)
-    private int failedLoginAttempts = 0;
+    private boolean emailNotifications = true;
+
+    @Column(nullable = false)
+    private boolean smsNotifications = false;
+
+    @Column(length = 20, nullable = false)
+    private String notificationFrequency = "IMMEDIATE"; // IMMEDIATE, DAILY, WEEKLY
+
+    @Column(length = 10)
+    private String quietHoursStart = "22:00";
+
+    @Column(length = 10)
+    private String quietHoursEnd = "07:00";
+
+    @Column(nullable = false)
+    private boolean mutedTemporarily = false;
+
+    @Column(nullable = false) private int failedLoginAttempts = 0;
 
     private Instant lockedUntil;
 

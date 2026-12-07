@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Mail } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import axios from 'axios';
-import ouslLogo from '../../assets/images/ousl-logo.png'; 
+import api, { getErrorMessage } from '../../services/api';
+import ouslLogo from '../../assets/images/ousl-logo.png';
 
 const ForgotPassword = () => {
   const [email, setEmail] = useState('');
@@ -16,10 +16,10 @@ const ForgotPassword = () => {
     setLoading(true);
 
     try {
-      await axios.post('http://localhost:8080/api/auth/forgot-password', { email });
+      await api.post('/auth/password/forgot', { email: email.trim() });
       setSuccess(true);
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to send reset email');
+      setError(getErrorMessage(err, 'Failed to send reset email'));
     } finally {
       setLoading(false);
     }
@@ -28,33 +28,31 @@ const ForgotPassword = () => {
   return (
     <div className="min-h-screen flex items-center justify-center bg-gray-50 p-8">
       <div className="max-w-md w-full bg-white rounded-lg shadow-lg p-8">
-        
-        {/* Logo */}
         <div className="flex items-center gap-3 mb-8 justify-center">
-          <img src={ouslLogo} alt="OUSL Logo" className="h-12 w-12" />
-          <span className="text-xl font-bold">OUSL Lost & Found</span>
+          <img src={ouslLogo} alt="OUSL Logo" className="h-12 w-12 object-contain" />
+          <span className="text-xl font-bold">OUSL Lost &amp; Found</span>
         </div>
 
         <h2 className="text-2xl font-bold text-primary mb-2">Forgot Password?</h2>
         <p className="text-gray-600 mb-6">
-          Enter your email and we'll send you a reset link within 5 minutes.
+          Enter your registered email and we&apos;ll send you a secure password reset link.
         </p>
 
         {error && (
-          <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded mb-4">
+          <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded mb-4 text-sm">
             {error}
           </div>
         )}
 
-        {success ?  (
+        {success ? (
           <div className="bg-green-100 border border-green-400 text-green-700 px-4 py-3 rounded mb-4">
-            <p className="font-semibold">Reset link sent! </p>
-            <p className="text-sm">Please check your email for password reset instructions.</p>
+            <p className="font-semibold">Reset link sent!</p>
+            <p className="text-sm">Please check your university email for password reset instructions (valid for 1 hour).</p>
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="relative">
-              <Mail className="absolute left-3 top-3 text-gray-400 w-5 h-5" />
+              <Mail className="absolute left-3 top-3.5 text-gray-400 w-5 h-5" />
               <input
                 type="email"
                 placeholder="Enter your registered email"
@@ -68,9 +66,9 @@ const ForgotPassword = () => {
             <button
               type="submit"
               disabled={loading}
-              className="w-full bg-primary text-white py-3 rounded-lg font-semibold hover:bg-blue-800 transition disabled:opacity-50"
+              className="w-full bg-primary text-white py-3 rounded-lg font-semibold hover:bg-blue-900 transition disabled:opacity-50"
             >
-              {loading ? 'Sending.. .' : 'Send Reset Link'}
+              {loading ? 'Sending...' : 'Send Reset Link'}
             </button>
           </form>
         )}

@@ -26,7 +26,7 @@ public class LostItemReport {
     private String trackingNumber;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 32)
+    @Column(nullable = false, length = 64, columnDefinition = "VARCHAR(64)")
     private ItemCategory category;
 
     @Column(nullable = false, length = 2000)
@@ -36,7 +36,7 @@ public class LostItemReport {
     private String lostLocation;
 
     @Column(nullable = false)
-    private Instant lostAt;
+    private Instant lostDate;
 
     // ✅ FR7 status (NEW)
     @Enumerated(EnumType.STRING)
@@ -61,6 +61,9 @@ public class LostItemReport {
 
     @Column
     private Double rewardAmount;
+
+    @Column(nullable = false)
+    private Instant lostTime;
 
     @OneToMany(mappedBy = "report", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<LostItemPhoto> photos;

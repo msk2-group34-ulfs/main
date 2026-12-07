@@ -1,6 +1,8 @@
 package com.ousl.lfs.ousl_lfs_backend.auth.service;
 
 import lombok.RequiredArgsConstructor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
@@ -13,19 +15,19 @@ import java.nio.charset.StandardCharsets;
 @RequiredArgsConstructor
 public class MailService {
 
+    private static final Logger log = LoggerFactory.getLogger(MailService.class);
+
     private final JavaMailSender mailSender;
 
-    // ---------- FR1 ----------
     @Value("${ulfs.auth.verificationLinkBase}")
     private String verificationBase;
 
-    // ---------- FR3 ----------
     @Value("${ulfs.auth.resetLinkBase}")
     private String resetBase;
 
     public void sendVerificationEmail(String to, String token) {
-        String link = verificationBase + "?token=" +
-                URLEncoder.encode(token, StandardCharsets.UTF_8);
+        String link = verificationBase + "?token=" + URLEncoder.encode(token, StandardCharsets.UTF_8);
+        log.info("Verification link for {}: {}", to, link);
 
         SimpleMailMessage msg = new SimpleMailMessage();
         msg.setTo(to);
@@ -38,14 +40,12 @@ public class MailService {
 
                 This link expires in 60 minutes.
                 """);
-
         safeSend(msg);
     }
 
-    // ---------- FR3: Password Reset ----------
     public void sendPasswordResetEmail(String to, String token) {
-        String link = resetBase + "?token=" +
-                URLEncoder.encode(token, StandardCharsets.UTF_8);
+        String link = resetBase + "?token=" + URLEncoder.encode(token, StandardCharsets.UTF_8);
+        log.info("Password reset link for {}: {}", to, link);
 
         SimpleMailMessage msg = new SimpleMailMessage();
         msg.setTo(to);
@@ -60,7 +60,6 @@ public class MailService {
 
                 If you did not request this, please ignore this email.
                 """);
-
         safeSend(msg);
     }
 
@@ -75,17 +74,7 @@ public class MailService {
 
                 If this was not you, please contact support immediately.
                 """);
-
         safeSend(msg);
-    }
-
-    private void safeSend(SimpleMailMessage msg) {
-        try {
-            mailSender.send(msg);
-        } catch (Exception e) {
-            System.err.println("Email send failed: " + e.getMessage());
-            // DO NOT throw -> prevents 500 error
-        }
     }
 
     public void sendLostReportConfirmation(
@@ -108,13 +97,22 @@ public class MailService {
                         "Approx. Lost Date/Time: " + lostAt + "\n\n" +
                         "Thank you,\nULFS Team"
         );
+        safeSend(msg);
+    }
 
+    public void sendGenericNotification(String to, String subject, String body) {
+        SimpleMailMessage msg = new SimpleMailMessage();
+        msg.setTo(to);
+        msg.setSubject("ULFS: " + subject);
+        msg.setText(body + "\n\n-- OUSL Lost & Found System");
+        safeSend(msg);
+    }
+
+    private void safeSend(SimpleMailMessage msg) {
         try {
             mailSender.send(msg);
         } catch (Exception e) {
-            System.err.println("Lost report email send failed: " + e.getMessage());
+            log.warn("Email send skipped/failed (SMTP may not be configured): {}", e.getMessage());
         }
     }
-
-
 }

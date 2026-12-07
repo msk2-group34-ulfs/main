@@ -4,10 +4,9 @@ import com.ousl.lfs.ousl_lfs_backend.auth.dto.LoginRequest;
 import com.ousl.lfs.ousl_lfs_backend.auth.dto.LoginResponse;
 import com.ousl.lfs.ousl_lfs_backend.user.repo.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.authentication.AuthenticationManager;
-import org.springframework.security.authentication.BadCredentialsException;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.authentication.*;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -22,20 +21,21 @@ public class AuthService {
     private final UserRepository users;
     private final JwtService jwt;
 
+    @Value("${ulfs.jwt.expMinutes:120}")
+    private long expMinutes;
+
     private static final int MAX_ATTEMPTS = 5;
 
     public LoginResponse login(LoginRequest req) {
-        String email = req.email().toLowerCase();
+        String email = req.email().trim().toLowerCase();
 
-        // For remaining attempts + lock behavior we need the user record (if exists)
         var userOpt = users.findByEmail(email);
 
-        // If user exists, check locked first
         if (userOpt.isPresent()) {
             var user = userOpt.get();
             if (user.getLockedUntil() != null && user.getLockedUntil().isAfter(Instant.now())) {
                 throw new ResponseStatusException(HttpStatus.LOCKED,
-                        "Account locked. Try again later or reset password.");
+                        "Account locked. Try again later or reset your password.");
             }
         }
 
@@ -46,20 +46,32 @@ public class AuthService {
             var principal = (UserPrincipal) auth.getPrincipal();
             var user = principal.getUser();
 
-            if (!user.isEnabled()) {
-                throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Please verify your email before login.");
+            if (req.role() != null && !req.role().isBlank() && !rolesCompatible(user.getRole(), req.role())) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                        "Selected role does not match your account role.");
             }
 
-            // success → reset attempts
+            user.setEnabled(true);
             user.setFailedLoginAttempts(0);
             user.setLockedUntil(null);
             users.save(user);
 
             String jwtToken = jwt.generateToken(user.getEmail(), user.getRole());
-            return new LoginResponse(jwtToken, user.getRole(), user.getFullName());
+            return new LoginResponse(
+                    user.getId(),
+                    jwtToken,
+                    user.getRole(),
+                    user.getFullName(),
+                    user.getEmail(),
+                    user.getUniversityId(),
+                    true,
+                    expMinutes * 60
+            );
 
+        } catch (LockedException ex) {
+            throw new ResponseStatusException(HttpStatus.LOCKED,
+                    "Account locked. Try again later or reset your password.");
         } catch (BadCredentialsException ex) {
-            // wrong password → increase attempts if user exists
             if (userOpt.isPresent()) {
                 var user = userOpt.get();
 
@@ -67,10 +79,10 @@ public class AuthService {
                 user.setFailedLoginAttempts(attempts);
 
                 if (attempts >= MAX_ATTEMPTS) {
-                    user.setLockedUntil(Instant.now().plus(30, ChronoUnit.MINUTES)); // lock period
+                    user.setLockedUntil(Instant.now().plus(30, ChronoUnit.MINUTES));
                     users.save(user);
                     throw new ResponseStatusException(HttpStatus.LOCKED,
-                            "Account locked after 5 failed attempts. Use password reset.");
+                            "Account locked after 5 failed attempts. Use password reset or try again in 30 minutes.");
                 } else {
                     users.save(user);
                     int remaining = MAX_ATTEMPTS - attempts;
@@ -79,8 +91,15 @@ public class AuthService {
                 }
             }
 
-            // If email not found, still return safe message (don’t reveal account existence)
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid credentials.");
         }
+    }
+
+    private boolean rolesCompatible(String actualRole, String requestedRole) {
+        String a = actualRole == null ? "" : actualRole.trim().toUpperCase();
+        String r = requestedRole.trim().toUpperCase();
+        if (a.equals(r)) return true;
+        return (a.equals("ADMIN") || a.equals("SYSTEM_ADMIN"))
+                && (r.equals("ADMIN") || r.equals("SYSTEM_ADMIN"));
     }
 }

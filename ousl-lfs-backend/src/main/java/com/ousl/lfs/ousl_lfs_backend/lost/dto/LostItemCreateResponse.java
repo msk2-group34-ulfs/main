@@ -8,6 +8,7 @@ public record LostItemCreateResponse(
         String category,
         String description,
         String lostLocation,
-        String lostAt,
+        String lostDate,
+        String lostTime,
         List<String> photoPaths
 ) {}
