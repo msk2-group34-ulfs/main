@@ -20,10 +20,10 @@ import { authService } from "@/services/authService";
 import type { User } from "@/types/auth";
 
 const ADMIN_NAV = [
-  { label: "Inventory (FR16)", href: ROUTES.adminInventory, icon: Boxes },
-  { label: "Claim Review (FR17)", href: ROUTES.adminClaims, icon: ClipboardCheck },
-  { label: "Bulk Comms (FR18)", href: ROUTES.adminCommunications, icon: Megaphone },
-  { label: "Reports (FR19)", href: ROUTES.adminReports, icon: BarChart3 },
+  { label: "Inventory", href: ROUTES.adminInventory, icon: Boxes },
+  { label: "Claim Review", href: ROUTES.adminClaims, icon: ClipboardCheck },
+  { label: "Bulk Comms", href: ROUTES.adminCommunications, icon: Megaphone },
+  { label: "Reports", href: ROUTES.adminReports, icon: BarChart3 },
 ];
 
 function DesktopAdminNav() {
@@ -153,11 +153,11 @@ export default function AdminLayout({
 
           <div className="flex items-center gap-2">
             <Link
-              href={ROUTES.items}
-              className="hidden items-center gap-1 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 md:inline-flex"
+              href={ROUTES.dashboard}
+              className="hidden items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50/70 px-3 py-2 text-xs font-semibold text-[#0b3b6e] transition hover:bg-blue-100/80 md:inline-flex"
             >
-              Portal
-              <ExternalLink className="h-3 w-3" />
+              User Portal
+              <ExternalLink className="h-3.5 w-3.5" />
             </Link>
             <button
               type="button"
@@ -188,7 +188,15 @@ export default function AdminLayout({
               <MobileAdminNav onNavigate={() => setMobileOpen(false)} />
             </Suspense>
 
-            <div className="mt-4 border-t border-slate-100 pt-3">
+            <div className="mt-4 flex flex-col gap-2 border-t border-slate-100 pt-3">
+              <Link
+                href={ROUTES.dashboard}
+                onClick={() => setMobileOpen(false)}
+                className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 py-2.5 text-xs font-semibold text-[#0b3b6e]"
+              >
+                User Portal
+                <ExternalLink className="h-3.5 w-3.5" />
+              </Link>
               <button
                 type="button"
                 onClick={handleLogout}
