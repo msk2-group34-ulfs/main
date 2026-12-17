@@ -3,7 +3,7 @@ name: Deploy FindOUSL to Proxmox
 on:
   push:
     branches:
-      - main  # Change this if your default branch has a different name (e.g., master)
+      - main  # Change if your default branch has a different name
 
 jobs:
   deploy:
@@ -16,4 +16,10 @@ jobs:
       - name: Sync files to target directory
         run: |
           mkdir -p /opt/findousl
-          rsync -av --delete --exclude='.git' --exclude='.github' ./ /opt/findousl/
+          rsync -av --delete --exclude='.git' --exclude='.github' --exclude='ousl-lfs-backend/uploads' ./ /opt/findousl/
+
+      - name: Rebuild and restart backend container
+        run: |
+          cd /opt/findousl/ousl-lfs-backend
+          docker compose up -d --build
+          docker image prune -f
