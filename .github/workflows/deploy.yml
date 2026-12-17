@@ -1,0 +1,19 @@
+name: Deploy FindOUSL to Proxmox
+
+on:
+  push:
+    branches:
+      - main  # Change this if your default branch has a different name (e.g., master)
+
+jobs:
+  deploy:
+    runs-on: self-hosted  # Uses your server001 runner directly
+
+    steps:
+      - name: Checkout repository files
+        uses: actions/checkout@v4
+
+      - name: Sync files to target directory
+        run: |
+          mkdir -p /opt/findousl
+          rsync -av --delete --exclude='.git' --exclude='.github' ./ /opt/findousl/
