@@ -53,9 +53,28 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    name: "FindOUSL — OUSL Lost & Found System",
+    url: SITE_URL,
+    applicationCategory: "UtilitiesApplication",
+    operatingSystem: "Web",
+    description:
+      "Centralized lost and found item reporting, matching, and claim management system for The Open University of Sri Lanka.",
+    provider: {
+      "@type": "EducationalOrganization",
+      name: "The Open University of Sri Lanka",
+    },
+  };
+
   return (
     <html lang="en">
       <body className={`${inter.className} min-h-screen bg-slate-50 text-slate-900 antialiased`}>
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        />
         {children}
       </body>
     </html>
