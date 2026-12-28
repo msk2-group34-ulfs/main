@@ -13,18 +13,49 @@ export const ITEM_CATEGORIES = [
 ] as const;
 
 export const OUSL_LOCATIONS = [
+  // Nawala Main Campus
   "Nawala Main Campus — Main Library",
   "Nawala Main Campus — Main Hall / Auditorium",
   "Nawala Main Campus — Engineering Faculty / ECL Lab",
+  "Nawala Main Campus — Natural Sciences / Science Block",
+  "Nawala Main Campus — Humanities & Social Sciences",
+  "Nawala Main Campus — Education / Health Sciences",
+  "Nawala Main Campus — IT Division / Computer Labs",
   "Nawala Main Campus — Cafeteria & Canteen",
   "Nawala Main Campus — Administrative Building",
-  "Kandy Regional Center",
-  "Matara Regional Center",
-  "Anuradhapura Regional Center",
-  "Batticaloa Regional Center",
-  "Jaffna Regional Center",
-  "Kurunegala / Matale / Badulla / Ratnapura Center",
-  "Other Study Center",
+  "Nawala Main Campus — Exam Hall / Security Gate",
+
+  // 09 Regional Centres
+  "Anuradhapura Regional Centre",
+  "Badulla Regional Centre",
+  "Batticaloa Regional Centre",
+  "Colombo Regional Centre",
+  "Jaffna Regional Centre",
+  "Kandy Regional Centre",
+  "Kurunegala Regional Centre",
+  "Matara Regional Centre",
+  "Ratnapura Regional Centre",
+
+  // 19 Study Centres
+  "Ambalangoda Study Centre",
+  "Ambalantota Study Centre",
+  "Ampara Study Centre",
+  "Bandarawela Study Centre",
+  "Galle Study Centre",
+  "Gampaha Study Centre",
+  "Hatton Study Centre",
+  "Kalutara Study Centre",
+  "Kegalle Study Centre",
+  "Kilinochchi Study Centre",
+  "Mannar Study Centre",
+  "Matale Study Centre",
+  "Monaragala Study Centre",
+  "Mullaithivu Study Centre",
+  "Naththandiya Study Centre",
+  "Polonnaruwa Study Centre",
+  "Puttalam Study Centre",
+  "Trincomalee Study Centre",
+  "Vavuniya Study Centre",
 ] as const;
 
 export const ITEM_STATUS_LABELS: Record<
